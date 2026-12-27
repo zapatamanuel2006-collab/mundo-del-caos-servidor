@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Mando - Mundo del Caos</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:none}
+html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 0%,#3d1f63,#0c0820 70%);color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+#setup{padding:24px;text-align:center;touch-action:auto;user-select:auto}
+h1{font-size:28px;margin:10px 0 4px;letter-spacing:1px}
+p{opacity:.85;margin:8px 0}
+input{font-size:22px;text-align:center;padding:10px;border-radius:12px;border:2px solid #4a3f6b;background:#16102a;color:#fff;width:200px;text-transform:uppercase}
+button{font:bold 18px system-ui;padding:12px 18px;border-radius:14px;border:2px solid #4a3f6b;background:#1d1538;color:#fff;margin:6px}
+button.big{background:#ff6fb5;border-color:#ffb3d9;min-width:160px}
+#err{color:#ffd66b;min-height:24px;margin-top:10px}
+#wait{display:none;text-align:center;padding:40px 20px}
+#pad{display:none;position:fixed;inset:0}
+#joy{position:absolute;left:24px;bottom:28px;width:190px;height:190px;border-radius:50%;background:#ffffff14;border:3px solid #ffffff33}
+#jk{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:#ff6fb5cc;border:3px solid #fff;transition:transform .03s}
+.btn{position:absolute;width:92px;height:92px;border-radius:50%;background:#4a3f6baa;border:3px solid #ffffff66;display:flex;align-items:center;justify-content:center;font:bold 16px system-ui;text-align:center}
+#hud{position:absolute;top:12px;left:0;right:0;text-align:center;font-weight:bold;opacity:.8}
+</style>
+</head>
+<body>
+<div id="setup">
+  <h1>MANDO</h1>
+  <p>Escribe el código que aparece en la pantalla grande.</p>
+  <input id="code" maxlength="4" placeholder="CÓDIGO" autocomplete="off"><br>
+  <button class="big" id="join">Conectar</button>
+  <div id="err"></div>
+</div>
+<div id="wait"><h2>Conectado</h2><p id="wmsg">Esperando a que el anfitrión empiece la partida...</p></div>
+<div id="pad">
+  <div id="hud"></div>
+  <div id="joy"><div id="jk"></div></div>
+  <div class="btn" data-k="KeyE" style="right:24px;bottom:150px">Disparo</div>
+  <div class="btn" data-k="Space" style="right:24px;bottom:28px">Habilidad</div>
+  <div class="btn" data-k="KeyR" style="right:130px;bottom:28px;width:80px;height:80px">Estelar</div>
+  <div class="btn" data-k="KeyT" style="right:130px;bottom:120px;width:80px;height:80px">Lanzar</div>
+</div>
+<script>
+// Librerias: se cargan solas desde internet, con respaldos.
+const PEER_HOST='mundo-del-caos-servidor.onrender.com';
+const LIBS=['https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js','https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js','https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'];
+// Mismos mapas de teclas que el juego para cada jugador
+const SLOTK=[null,
+ {KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyS:'ArrowDown',KeyD:'ArrowRight',KeyE:'Numpad0',Space:'Numpad1',KeyR:'ShiftRight',KeyT:'Numpad2'},
+ {KeyW:'KeyI',KeyA:'KeyJ',KeyS:'KeyK',KeyD:'KeyL',KeyE:'KeyU',Space:'KeyO',KeyR:'KeyP',KeyT:'KeyY'},
+ {KeyW:'Numpad8',KeyA:'Numpad4',KeyS:'Numpad5',KeyD:'Numpad6',KeyE:'Numpad7',Space:'Numpad9',KeyR:'NumpadAdd',KeyT:'Numpad3'}];
+let peer=null,conn=null,slot=0,sent={},$=q=>document.querySelector(q);
+
+function loadLib(cb,i=0){
+  if(window.Peer)return cb();
+  if(i>=LIBS.length){$('#err').textContent='No se pudo cargar la conexión. Revisa tu internet.';return}
+  const s=document.createElement('script');s.src=LIBS[i];s.onload=()=>window.Peer?cb():loadLib(cb,i+1);s.onerror=()=>loadLib(cb,i+1);document.head.appendChild(s);
+}
+function show(id){['setup','wait','pad'].forEach(x=>$('#'+x).style.display=x===id?(id==='setup'?'block':id==='pad'?'block':'block'):'none')}
+function send(k,v){
+  if(!conn||!conn.open)return;
+  if(sent[k]===v)return; sent[k]=v;
+  conn.send({t:'in',k:(slot>0&&SLOTK[slot][k])||k,v});
+}
+function connect(){
+  const code=$('#code').value.trim().toUpperCase();
+  if(code.length!==4){$('#err').textContent='El código tiene 4 letras';return}
+  $('#err').textContent='Conectando...';
+  loadLib(()=>{
+    try{peer=new Peer(undefined,{host:PEER_HOST,port:443,path:'/mdc',secure:true})}catch(e){$('#err').textContent='Error: '+e.message;return}
+    peer.on('error',e=>{$('#err').textContent='No se pudo conectar ('+e.type+')';show('setup')});
+    peer.on('open',()=>{
+      conn=peer.connect('MDC-'+code,{reliable:true});
+      conn.on('open',()=>{conn.send({t:'hello',name:'Mando'});conn.send({t:'ready',v:true});show('wait')});
+      conn.on('data',onData);
+      conn.on('close',()=>{$('#err').textContent='La sala se cerró';show('setup')});
+    });
+  });
+}
+function onData(d){
+  if(d.t==='lobby'){const me=d.players.find(p=>p.id===peer.id);if(me)slot=me.slot}
+  else if(d.t==='start'){show('pad');$('#hud').textContent='Controlas al Jugador '+(slot+1)}
+  else if(d.t==='over'){show('wait');$('#wmsg').textContent='Partida terminada. Esperando otra partida...'}
+  else if(d.t==='err'){$('#wmsg').textContent=d.m}
+}
+$('#join').onclick=connect;
+$('#code').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});
+
+// Joystick
+const joy=$('#joy'),jk=$('#jk');let jid=null;
+function jmove(e){
+  const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  const dx=e.clientX-cx,dy=e.clientY-cy,R=r.width/2,d=Math.hypot(dx,dy)||1,k=Math.min(1,d/R)*R*.6;
+  jk.style.transform=`translate(${dx/d*k}px,${dy/d*k}px)`;
+  const t=12;send('KeyD',dx>t);send('KeyA',dx<-t);send('KeyS',dy>t);send('KeyW',dy<-t);
+}
+function jend(){jid=null;jk.style.transform='';['KeyW','KeyA','KeyS','KeyD'].forEach(k=>send(k,false))}
+joy.addEventListener('pointerdown',e=>{jid=e.pointerId;joy.setPointerCapture(e.pointerId);jmove(e)});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===jid)jmove(e)});
+joy.addEventListener('pointerup',jend);joy.addEventListener('pointercancel',jend);
+// Botones
+document.querySelectorAll('[data-k]').forEach(b=>{
+  const k=b.dataset.k;
+  b.addEventListener('pointerdown',e=>{e.preventDefault();send(k,true)});
+  ['pointerup','pointercancel','pointerleave'].forEach(t=>b.addEventListener(t,()=>send(k,false)));
+});
+</script>
+</body>
+</html>
