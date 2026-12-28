@@ -9,10 +9,13 @@
 html,body{margin:0;height:100%;background:radial-gradient(circle at 50% 0%,#3d1f63,#0c0820 70%);color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
 #setup{padding:24px;text-align:center;touch-action:auto;user-select:auto}
 h1{font-size:28px;margin:10px 0 4px;letter-spacing:1px}
+h3{margin:14px 0 4px;color:#ffb3d9}
 p{opacity:.85;margin:8px 0}
 input{font-size:22px;text-align:center;padding:10px;border-radius:12px;border:2px solid #4a3f6b;background:#16102a;color:#fff;width:200px;text-transform:uppercase}
-button{font:bold 18px system-ui;padding:12px 18px;border-radius:14px;border:2px solid #4a3f6b;background:#1d1538;color:#fff;margin:6px}
-button.big{background:#ff6fb5;border-color:#ffb3d9;min-width:160px}
+button{font:bold 16px system-ui;padding:10px 14px;border-radius:14px;border:2px solid #4a3f6b;background:#1d1538;color:#fff;margin:4px}
+button.big{background:#ff6fb5;border-color:#ffb3d9;min-width:160px;font-size:18px;padding:12px 18px}
+button.on{background:#ff6fb5;border-color:#ffb3d9}
+button:disabled{opacity:.45}
 #err{color:#ffd66b;min-height:24px;margin-top:10px}
 #wait{display:none;text-align:center;padding:40px 20px}
 #pad{display:none;position:fixed;inset:0}
@@ -20,6 +23,11 @@ button.big{background:#ff6fb5;border-color:#ffb3d9;min-width:160px}
 #jk{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:#ff6fb5cc;border:3px solid #fff;transition:transform .03s}
 .btn{position:absolute;width:92px;height:92px;border-radius:50%;background:#4a3f6baa;border:3px solid #ffffff66;display:flex;align-items:center;justify-content:center;font:bold 16px system-ui;text-align:center}
 #hud{position:absolute;top:12px;left:0;right:0;text-align:center;font-weight:bold;opacity:.8}
+#menub{position:absolute;top:8px;right:8px;margin:0;padding:8px 12px;font-size:15px;z-index:5}
+#menu{display:none;position:fixed;inset:0;background:#0c0820f5;overflow:auto;padding:14px 16px 90px;z-index:20;text-align:center}
+#mclose{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:21}
+#mbody button{display:inline-block}
+.note{font-size:13px;opacity:.7}
 </style>
 </head>
 <body>
@@ -33,12 +41,14 @@ button.big{background:#ff6fb5;border-color:#ffb3d9;min-width:160px}
 <div id="wait"><h2>Conectado</h2><p id="wmsg">Esperando a que el anfitrión empiece la partida...</p></div>
 <div id="pad">
   <div id="hud"></div>
+  <button id="menub">☰ Menú</button>
   <div id="joy"><div id="jk"></div></div>
   <div class="btn" data-k="KeyE" style="right:24px;bottom:150px">Disparo</div>
   <div class="btn" data-k="Space" style="right:24px;bottom:28px">Habilidad</div>
   <div class="btn" data-k="KeyR" style="right:130px;bottom:28px;width:80px;height:80px">Estelar</div>
   <div class="btn" data-k="KeyT" style="right:130px;bottom:120px;width:80px;height:80px">Lanzar</div>
 </div>
+<div id="menu"><div id="mbody"><p>Cargando...</p></div><button class="big" id="mclose">Cerrar</button></div>
 <script>
 // Librerias: se cargan solas desde internet, con respaldos.
 const PEER_HOST='mundo-del-caos-servidor.onrender.com';
@@ -48,19 +58,21 @@ const SLOTK=[null,
  {KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyS:'ArrowDown',KeyD:'ArrowRight',KeyE:'Numpad0',Space:'Numpad1',KeyR:'ShiftRight',KeyT:'Numpad2'},
  {KeyW:'KeyI',KeyA:'KeyJ',KeyS:'KeyK',KeyD:'KeyL',KeyE:'KeyU',Space:'KeyO',KeyR:'KeyP',KeyT:'KeyY'},
  {KeyW:'Numpad8',KeyA:'Numpad4',KeyS:'Numpad5',KeyD:'Numpad6',KeyE:'Numpad7',Space:'Numpad9',KeyR:'NumpadAdd',KeyT:'Numpad3'}];
-let peer=null,conn=null,slot=0,sent={},$=q=>document.querySelector(q);
+let peer=null,conn=null,slot=0,sent={},OW=null,menuOpen=false,$=q=>document.querySelector(q);
 
 function loadLib(cb,i=0){
   if(window.Peer)return cb();
   if(i>=LIBS.length){$('#err').textContent='No se pudo cargar la conexión. Revisa tu internet.';return}
   const s=document.createElement('script');s.src=LIBS[i];s.onload=()=>window.Peer?cb():loadLib(cb,i+1);s.onerror=()=>loadLib(cb,i+1);document.head.appendChild(s);
 }
-function show(id){['setup','wait','pad'].forEach(x=>$('#'+x).style.display=x===id?(id==='setup'?'block':id==='pad'?'block':'block'):'none')}
+function show(id){['setup','wait','pad'].forEach(x=>$('#'+x).style.display=x===id?'block':'none')}
 function send(k,v){
   if(!conn||!conn.open)return;
+  if(menuOpen&&v)return; // con el menú abierto no se mueve el personaje
   if(sent[k]===v)return; sent[k]=v;
   conn.send({t:'in',k:(slot>0&&SLOTK[slot][k])||k,v});
 }
+function sendMsg(m){if(conn&&conn.open)conn.send(m)}
 function connect(){
   const code=$('#code').value.trim().toUpperCase();
   if(code.length!==4){$('#err').textContent='El código tiene 4 letras';return}
@@ -80,10 +92,49 @@ function onData(d){
   if(d.t==='lobby'){const me=d.players.find(p=>p.id===peer.id);if(me)slot=me.slot}
   else if(d.t==='start'){show('pad');$('#hud').textContent='Controlas al Jugador '+(slot+1)}
   else if(d.t==='over'){show('wait');$('#wmsg').textContent='Partida terminada. Esperando otra partida...'}
-  else if(d.t==='err'){$('#wmsg').textContent=d.m}
+  else if(d.t==='owned'){OW=d.d;if(menuOpen)renderMenu()}
+  else if(d.t==='err'){$('#wmsg').textContent=d.m;if(menuOpen)$('#mbody').insertAdjacentHTML('afterbegin','<p style="color:#ffd66b">'+d.m+'</p>')}
 }
 $('#join').onclick=connect;
 $('#code').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});
+
+// Menú: personajes, skins, ropa y tienda
+function openMenu(){
+  menuOpen=true;['KeyW','KeyA','KeyS','KeyD','KeyE','Space','KeyR','KeyT'].forEach(k=>send(k,false));
+  $('#menu').style.display='block';renderMenu();
+}
+function closeMenu(){menuOpen=false;$('#menu').style.display='none'}
+function renderMenu(){
+  if(!OW){$('#mbody').innerHTML='<p>Esperando datos del anfitrión...</p>';return}
+  const o=OW,cat=o.cat,ch=o.ch;
+  const chName=id=>{const c=cat.ch.find(x=>x[0]===id);return c?c[1]:id};
+  const skn=cat.skn[ch]||[];
+  const chBtns=o.owned.map(k=>`<button data-pch="${k}" class="${k===ch?'on':''}">${chName(k)}</button>`).join('');
+  const skBtns=[0,1,2,3].map(k=>{const have=k===0||o.skins.includes(ch+k);
+    return `<button data-psk="${k}" class="${k===o.skin?'on':''}" ${have?'':'disabled'}>${k===0?'Original':(skn[k-1]||'Skin '+k)}${have?'':' 🔒'}</button>`}).join('');
+  const rpBtns=cat.rp.map(([k,n,pr])=>o.ropaOwn.includes(k)
+    ?`<button data-rp="${k}" class="${o.ropa.includes(k)?'on':''}">${o.ropa.includes(k)?'✓ ':''}${n}</button>`
+    :`<button data-brp="${k}">Comprar ${n} 🪙${pr}</button>`).join('');
+  const chBuy=cat.ch.filter(x=>!o.owned.includes(x[0])).map(x=>`<button data-bch="${x[0]}">${x[1]} 🪙${x[2]}</button>`).join('');
+  const skBuy=[1,2,3].filter(k=>o.owned.includes(ch)&&!o.skins.includes(ch+k)).map(k=>`<button data-bsk="${k}">${skn[k-1]||'Skin '+k} 💎${cat.skp[k-1]}</button>`).join('');
+  $('#mbody').innerHTML=`<h2>Menú</h2><p>🪙 ${o.coins} · 💎 ${o.gems}</p>
+  <h3>Personaje</h3><p>${chBtns}</p>
+  <h3>Skin</h3><p>${skBtns}</p>
+  <h3>Ropa</h3><p>${rpBtns}</p>
+  <h3>Tienda</h3><p>${chBuy||'<span class="note">No tienes personajes por comprar.</span>'}</p><p>${skBuy}</p>
+  <p class="note">El personaje y la skin se aplican en la siguiente partida. La ropa y las compras son al instante.</p>`;
+}
+$('#menub').onclick=openMenu;
+$('#mclose').onclick=closeMenu;
+$('#mbody').onclick=e=>{
+  const b=e.target.closest('button');if(!b||b.disabled||!OW)return;const d=b.dataset;
+  if(d.pch)sendMsg({t:'pick',ch:d.pch,skin:0});
+  else if(d.psk)sendMsg({t:'pick',ch:OW.ch,skin:+d.psk});
+  else if(d.bch)sendMsg({t:'buy',k:'ch',id:d.bch});
+  else if(d.bsk)sendMsg({t:'buy',k:'sk',ch:OW.ch,n:+d.bsk});
+  else if(d.rp)sendMsg({t:'ropa',id:d.rp});
+  else if(d.brp)sendMsg({t:'buy',k:'rp',id:d.brp});
+};
 
 // Joystick
 const joy=$('#joy'),jk=$('#jk');let jid=null;
