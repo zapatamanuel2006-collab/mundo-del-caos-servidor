@@ -47,6 +47,9 @@ button:disabled{opacity:.45}
   <div class="btn" data-k="Space" style="right:24px;bottom:28px">Habilidad</div>
   <div class="btn" data-k="KeyR" style="right:130px;bottom:28px;width:80px;height:80px">Estelar</div>
   <div class="btn" data-k="KeyT" style="right:130px;bottom:120px;width:80px;height:80px">Lanzar</div>
+  <div class="btn" data-k="KeyQ" style="right:240px;bottom:28px;width:80px;height:80px">Arma</div>
+  <button id="vidb" style="position:absolute;top:10px;left:10px;z-index:60;padding:6px 10px">📺 Ver partida</button>
+  <img id="vid" style="display:none;position:fixed;top:0;left:0;width:100%;height:auto;z-index:50;pointer-events:none;border-bottom:2px solid #fff">
 </div>
 <div id="menu"><div id="mbody"><p>Cargando...</p></div><button class="big" id="mclose">Cerrar</button></div>
 <script>
@@ -55,9 +58,9 @@ const PEER_HOST='mundo-del-caos-servidor.onrender.com';
 const LIBS=['https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js','https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js','https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'];
 // Mismos mapas de teclas que el juego para cada jugador
 const SLOTK=[null,
- {KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyS:'ArrowDown',KeyD:'ArrowRight',KeyE:'Numpad0',Space:'Numpad1',KeyR:'ShiftRight',KeyT:'Numpad2'},
- {KeyW:'KeyI',KeyA:'KeyJ',KeyS:'KeyK',KeyD:'KeyL',KeyE:'KeyU',Space:'KeyO',KeyR:'KeyP',KeyT:'KeyY'},
- {KeyW:'Numpad8',KeyA:'Numpad4',KeyS:'Numpad5',KeyD:'Numpad6',KeyE:'Numpad7',Space:'Numpad9',KeyR:'NumpadAdd',KeyT:'Numpad3'}];
+ {KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyS:'ArrowDown',KeyD:'ArrowRight',KeyE:'Numpad0',Space:'Numpad1',KeyR:'ShiftRight',KeyT:'Numpad2',KeyQ:'Digit3'},
+ {KeyW:'KeyI',KeyA:'KeyJ',KeyS:'KeyK',KeyD:'KeyL',KeyE:'KeyU',Space:'KeyO',KeyR:'KeyP',KeyT:'KeyY',KeyQ:'KeyH'},
+ {KeyW:'Numpad8',KeyA:'Numpad4',KeyS:'Numpad5',KeyD:'Numpad6',KeyE:'Numpad7',Space:'Numpad9',KeyR:'NumpadAdd',KeyT:'Numpad3',KeyQ:'NumpadDecimal'}];
 let peer=null,conn=null,slot=0,sent={},OW=null,menuOpen=false,$=q=>document.querySelector(q);
 
 function loadLib(cb,i=0){
@@ -93,6 +96,7 @@ function onData(d){
   else if(d.t==='start'){show('pad');$('#hud').textContent='Controlas al Jugador '+(slot+1)}
   else if(d.t==='over'){show('wait');$('#wmsg').textContent=slot===0?'Partida terminada. Pulsa Reintentar para jugar otra vez.':'Partida terminada. Espera a que el Jugador 1 reintente.';$('#retry').style.display=slot===0?'inline-block':'none'}
   else if(d.t==='owned'){OW=d.d;if(menuOpen)renderMenu()}
+  else if(d.t==='frame'){const im=$('#vid');if(im)im.src=d.d}
   else if(d.t==='err'){$('#wmsg').textContent=d.m;if(menuOpen)$('#mbody').insertAdjacentHTML('afterbegin','<p style="color:#ffd66b">'+d.m+'</p>')}
 }
 $('#join').onclick=connect;
@@ -101,7 +105,7 @@ $('#code').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});
 
 // Menú: personajes, skins, ropa y tienda
 function openMenu(){
-  menuOpen=true;['KeyW','KeyA','KeyS','KeyD','KeyE','Space','KeyR','KeyT'].forEach(k=>send(k,false));
+  menuOpen=true;['KeyW','KeyA','KeyS','KeyD','KeyE','Space','KeyR','KeyT','KeyQ'].forEach(k=>send(k,false));
   $('#menu').style.display='block';renderMenu();
 }
 function closeMenu(){menuOpen=false;$('#menu').style.display='none'}
@@ -126,6 +130,7 @@ function renderMenu(){
   <p class="note">El personaje y la skin se aplican en la siguiente partida. La ropa y las compras son al instante.</p>`;
 }
 $('#menub').onclick=openMenu;
+$('#vidb').onclick=()=>{const im=$('#vid');const on=im.style.display==='none';im.style.display=on?'block':'none';$('#vidb').textContent=on?'🙈 Ocultar':'📺 Ver partida'};
 $('#mclose').onclick=closeMenu;
 $('#mbody').onclick=e=>{
   const b=e.target.closest('button');if(!b||b.disabled||!OW)return;const d=b.dataset;
