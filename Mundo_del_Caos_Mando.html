@@ -31,6 +31,7 @@ button:disabled{opacity:.45}
 </style>
 </head>
 <body>
+<button id="menub" style="display:none">☰ Menú</button>
 <div id="setup">
   <h1>MANDO</h1>
   <p>Escribe el código que aparece en la pantalla grande.</p>
@@ -38,10 +39,9 @@ button:disabled{opacity:.45}
   <button class="big" id="join">Conectar</button>
   <div id="err"></div>
 </div>
-<div id="wait"><h2>Conectado</h2><p id="wmsg">Esperando a que el anfitrión empiece la partida...</p></div>
+<div id="wait"><h2>Conectado</h2><p id="wmsg">Esperando a que el anfitrión empiece la partida...</p><button class="big" id="retry" style="display:none">🔄 Reintentar</button></div>
 <div id="pad">
   <div id="hud"></div>
-  <button id="menub">☰ Menú</button>
   <div id="joy"><div id="jk"></div></div>
   <div class="btn" data-k="KeyE" style="right:24px;bottom:150px">Disparo</div>
   <div class="btn" data-k="Space" style="right:24px;bottom:28px">Habilidad</div>
@@ -65,7 +65,7 @@ function loadLib(cb,i=0){
   if(i>=LIBS.length){$('#err').textContent='No se pudo cargar la conexión. Revisa tu internet.';return}
   const s=document.createElement('script');s.src=LIBS[i];s.onload=()=>window.Peer?cb():loadLib(cb,i+1);s.onerror=()=>loadLib(cb,i+1);document.head.appendChild(s);
 }
-function show(id){['setup','wait','pad'].forEach(x=>$('#'+x).style.display=x===id?'block':'none')}
+function show(id){['setup','wait','pad'].forEach(x=>$('#'+x).style.display=x===id?'block':'none');$('#menub').style.display=id==='setup'?'none':'block'}
 function send(k,v){
   if(!conn||!conn.open)return;
   if(menuOpen&&v)return; // con el menú abierto no se mueve el personaje
@@ -91,11 +91,12 @@ function connect(){
 function onData(d){
   if(d.t==='lobby'){const me=d.players.find(p=>p.id===peer.id);if(me)slot=me.slot}
   else if(d.t==='start'){show('pad');$('#hud').textContent='Controlas al Jugador '+(slot+1)}
-  else if(d.t==='over'){show('wait');$('#wmsg').textContent='Partida terminada. Esperando otra partida...'}
+  else if(d.t==='over'){show('wait');$('#wmsg').textContent=slot===0?'Partida terminada. Pulsa Reintentar para jugar otra vez.':'Partida terminada. Espera a que el Jugador 1 reintente.';$('#retry').style.display=slot===0?'inline-block':'none'}
   else if(d.t==='owned'){OW=d.d;if(menuOpen)renderMenu()}
   else if(d.t==='err'){$('#wmsg').textContent=d.m;if(menuOpen)$('#mbody').insertAdjacentHTML('afterbegin','<p style="color:#ffd66b">'+d.m+'</p>')}
 }
 $('#join').onclick=connect;
+$('#retry').onclick=()=>{sendMsg({t:'retry'});$('#wmsg').textContent='Reiniciando...';$('#retry').style.display='none'};
 $('#code').addEventListener('keydown',e=>{if(e.key==='Enter')connect()});
 
 // Menú: personajes, skins, ropa y tienda
